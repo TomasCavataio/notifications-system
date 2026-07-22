@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+  - infra
+
+allowBuilds:
+  esbuild: true
+confirmModulesPurge: false

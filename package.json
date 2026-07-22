@@ -1,0 +1,24 @@
+{
+  "name": "san-lorenzo-notificaciones",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev": "pnpm --filter @sl-notify/web dev",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm --filter @sl-notify/domain build && pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "cdk": "pnpm --filter @sl-notify/infra cdk",
+    "synth": "pnpm --filter @sl-notify/infra synth",
+    "generate:fixture": "pnpm --filter @sl-notify/api generate:fixture"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

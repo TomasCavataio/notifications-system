@@ -1,0 +1,16 @@
+node_modules/
+.pnpm-store/
+dist/
+!apps/web/dist/
+apps/web/dist/*
+!apps/web/dist/.gitkeep
+coverage/
+.vite/
+cdk.out/
+.env
+.env.*.local
+*.log
+*.tsbuildinfo
+.DS_Store
+tmp/
+outputs/

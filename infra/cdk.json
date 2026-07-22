@@ -1,0 +1,11 @@
+{
+  "app": "node dist/bin/app.js",
+  "context": {
+    "senderDomain": "notifications.example.invalid",
+    "webCallbackUrl": "http://localhost:5173",
+    "hostedUiPrefix": "sl-notify-replace-me",
+    "billingEmail": "billing@example.invalid",
+    "monthlyBudgetUsd": 50,
+    "allowedTestRecipients": "success@simulator.amazonses.com"
+  }
+}

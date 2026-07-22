@@ -1,0 +1,28 @@
+{
+  "name": "@sl-notify/infra",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "cdk": "cdk",
+    "synth": "pnpm --filter @sl-notify/web build && pnpm build && cdk synth --quiet",
+    "deploy": "pnpm --filter @sl-notify/web build && pnpm build && cdk deploy"
+  },
+  "dependencies": {
+    "@sl-notify/domain": "workspace:*",
+    "aws-cdk-lib": "^2.205.0",
+    "constructs": "^10.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "aws-cdk": "^2.1020.2",
+    "esbuild": "^0.25.5",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}
