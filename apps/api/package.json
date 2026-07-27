@@ -16,7 +16,7 @@
     "@aws-sdk/client-scheduler": "^3.840.0",
     "@aws-sdk/client-secrets-manager": "^3.840.0",
     "@aws-sdk/client-sesv2": "^3.840.0",
-    "@aws-sdk/client-sqs": "^3.840.0",
+    "@aws-sdk/client-sqs": "^3.1095.0",
     "@aws-sdk/lib-dynamodb": "^3.840.0",
     "@aws-sdk/s3-request-presigner": "^3.840.0",
     "@sl-notify/domain": "workspace:*",
