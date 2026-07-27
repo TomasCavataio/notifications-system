@@ -130,7 +130,7 @@ jobs:
         run: node scripts/aws/smoke-tests.mjs outputs/cdk-outputs.json
 
       - name: Conservar outputs técnicos durante 7 días
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: san-lorenzo-deployment-outputs
           path: outputs/cdk-outputs.json
