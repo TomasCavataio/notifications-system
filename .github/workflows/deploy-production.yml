@@ -50,7 +50,7 @@ jobs:
           test "$CONFIRMATION" = "DESPLEGAR_PRODUCCION"
 
       - name: Descargar repositorio
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Configurar Node.js
         uses: actions/setup-node@v6
@@ -94,7 +94,7 @@ jobs:
       id-token: write
     steps:
       - name: Descargar repositorio
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Configurar Node.js
         uses: actions/setup-node@v6
