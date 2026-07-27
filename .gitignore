@@ -14,3 +14,4 @@ cdk.out/
 .DS_Store
 tmp/
 outputs/
+.aws-sam/

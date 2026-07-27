@@ -1,0 +1,45 @@
+name: Validación continua
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Typecheck, tests, build y CDK synth
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v6
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Activar pnpm fijado por el proyecto
+        run: corepack enable
+
+      - name: Instalar dependencias reproducibles
+        run: pnpm install --frozen-lockfile
+
+      - name: Comprobar tipos
+        run: pnpm typecheck
+
+      - name: Construir artefactos
+        run: pnpm build
+
+      - name: Ejecutar pruebas
+        run: pnpm test
+
+      - name: Sintetizar CloudFormation
+        run: pnpm synth

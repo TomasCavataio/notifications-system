@@ -14,7 +14,9 @@
     "lint": "pnpm -r lint",
     "cdk": "pnpm --filter @sl-notify/infra cdk",
     "synth": "pnpm --filter @sl-notify/infra synth",
-    "generate:fixture": "pnpm --filter @sl-notify/api generate:fixture"
+    "generate:fixture": "pnpm --filter @sl-notify/api generate:fixture",
+    "aws:bootstrap": "scripts/aws/bootstrap.sh",
+    "aws:smoke": "node scripts/aws/smoke-tests.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

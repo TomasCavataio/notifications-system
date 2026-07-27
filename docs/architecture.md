@@ -23,6 +23,12 @@ flowchart LR
     REP --> S3
 ```
 
+## Stacks y despliegue
+
+`FoundationStack` contiene los recursos persistentes y el acceso OIDC; `EmailIdentityStack` contiene SES y entrega eventos a la cola persistente; `ApplicationStack` consume ambos y puede reemplazarse sin borrar datos. Las dependencias son unidireccionales: `Foundation → EmailIdentity → Application`.
+
+GitHub Actions valida el repositorio sin credenciales en cada push. El workflow productivo es exclusivamente manual, asume un rol temporal vinculado al environment `production`, despliega en orden y ejecuta smoke tests. El primer bootstrap de Foundation es la única operación local con permisos administrativos.
+
 La aplicación procesa una fila como una unidad independiente. El dispatcher puede encolar un mismo mensaje más de una vez, pero el worker solo reclama la transición condicional `PENDING → SENDING`; así se evita un segundo intento normal. Un resultado de SES que no se pueda clasificar con seguridad queda en `UNKNOWN` y no se reintenta sin evidencia y decisión manual.
 
 ## Estados

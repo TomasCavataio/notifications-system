@@ -16,6 +16,9 @@
 - URLs HTTPS con bloqueo de `localhost`, loopback, IP privada y host fuera de allowlist.
 - Token de desuscripción HMAC sin PII y supresión limitada a campaña.
 - Logs estructurados únicamente con IDs técnicos y errores truncados.
+- GitHub Actions mediante OIDC restringido al repositorio y environment de producción, sin access keys almacenadas.
+- Account ID, región fija, placeholders, rama, confirmación escrita y aprobación humana validados antes de desplegar.
+- Termination protection en los tres stacks de producción y retención adicional en datos persistentes.
 
 ## Datos y minimización
 

@@ -15,6 +15,8 @@
 
 `pnpm typecheck`, `pnpm build` y `pnpm synth` son obligatorios antes de desplegar.
 
+El workflow repite estas comprobaciones, valida la configuración productiva y, después de CloudFormation, ejecuta `scripts/aws/smoke-tests.mjs`. Los smoke tests comprueban cuenta, región, protección de stacks, almacenamiento, tablas, colas y SES; cuando la aplicación está desplegada también validan API `/health` y CloudFront sin enviar emails.
+
 Generar un XLSX sintético de carga:
 
 ```bash
