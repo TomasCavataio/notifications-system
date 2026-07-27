@@ -1,96 +1,102 @@
-# Despliegue AWS y configuración DNS/SES
+# Despliegue automatizado en AWS
 
-## Requisitos
+La infraestructura no se configura servicio por servicio desde la consola. CDK crea y actualiza tres stacks, y GitHub Actions realiza los despliegues posteriores con credenciales temporales OIDC.
 
-- Cuenta AWS dedicada y credenciales con permiso para desplegar CDK.
-- Node.js 22+, pnpm 11, AWS CLI y CDK bootstrap en `sa-east-1`.
-- Dominio o subdominio de envío aprobado por la Municipalidad.
-- Referencia escrita de aceptación del tratamiento de datos en São Paulo.
-
-No use los valores `example.invalid` incluidos en `infra/cdk.json`: son marcadores deliberadamente no productivos.
-
-## Contexto de CDK
-
-| Clave | Ejemplo | Finalidad |
+| Stack | Responsabilidad | Momento de alta |
 |---|---|---|
-| `senderDomain` | `avisos.sanlorenzo.gob.ar` | identidad SES y dominio From |
-| `webCallbackUrl` | URL de CloudFront | CORS y callback Cognito |
-| `hostedUiPrefix` | `sl-notificaciones-prod` | dominio único del Hosted UI |
-| `billingEmail` | correo del proveedor | alarma de presupuesto |
-| `monthlyBudgetUsd` | `50` | presupuesto mensual inicial |
-| `allowedTestRecipients` | lista separada por comas | destinos internos y simulador SES |
+| `SanLorenzo-Foundation` | KMS, S3, DynamoDB, SQS/DLQ, CloudTrail, presupuesto y rol OIDC | bootstrap inicial |
+| `SanLorenzo-EmailIdentity` | SES, DKIM, MAIL FROM y eventos | cuando se conoce el dominio |
+| `SanLorenzo-Application` | Lambda, API, Cognito, WAF, CloudFront y frontend | después de DNS/SES |
 
-## Despliegue inicial en dos pasos
+Los stacks de producción tienen termination protection. Buckets, tablas, clave KMS, logs y Cognito tienen políticas de retención; DynamoDB añade protección de borrado.
 
-CloudFront obtiene su hostname durante el primer despliegue. Por eso el alta inicial se hace en dos pasos; las actualizaciones posteriores son normales.
+## Contexto validado
 
-```bash
-aws sts get-caller-identity
-pnpm install --frozen-lockfile
-pnpm build
-pnpm cdk bootstrap aws://ID_CUENTA/sa-east-1
-pnpm cdk deploy -c senderDomain=DOMINIO -c hostedUiPrefix=PREFIJO -c billingEmail=EMAIL -c allowedTestRecipients=LISTA
-```
+| Variable de GitHub | Ejemplo | Uso |
+|---|---|---|
+| `AWS_ACCOUNT_ID` | `123456789012` | cuenta dedicada autorizada |
+| `SENDER_DOMAIN` | `avisos.sanlorenzo.gob.ar` | identidad SES y dominio From |
+| `HOSTED_UI_PREFIX` | `sl-notificaciones-prod` | hostname único de Cognito |
+| `BILLING_EMAIL` | correo controlado por el proveedor | alertas de USD 10, 20 y 30 |
+| `MONTHLY_BUDGET_USD` | `35` | presupuesto mensual |
+| `ALLOWED_TEST_RECIPIENTS` | lista separada por comas | simulador SES y emails internos |
 
-Copiar de los outputs `ApiUrl`, `WebUrl`, `UserPoolId`, `UserPoolClientId` y `HostedUiUrl`. Crear `apps/web/.env.production`:
+Producción rechaza Account IDs mal formados, otra región, emails inválidos y valores que contengan `example`, `localhost`, `replace-me`, `changeme` o `todo`. La región está fijada en `sa-east-1` tanto en CDK como en el workflow.
 
-```dotenv
-VITE_API_URL=API_URL
-VITE_AUTH_MODE=cognito
-VITE_COGNITO_AUTHORITY=https://cognito-idp.sa-east-1.amazonaws.com/USER_POOL_ID
-VITE_COGNITO_CLIENT_ID=USER_POOL_CLIENT_ID
-VITE_REDIRECT_URI=WEB_URL
-```
+## Único bootstrap local
 
-Reconstruir y actualizar Cognito/CORS con la URL definitiva:
+Seguir primero [Alta segura de la cuenta AWS](aws-account-onboarding.md). Con una sesión temporal en la cuenta dedicada:
 
 ```bash
-pnpm --filter @sl-notify/web build
-pnpm cdk deploy -c senderDomain=DOMINIO -c webCallbackUrl=WEB_URL -c hostedUiPrefix=PREFIJO -c billingEmail=EMAIL -c allowedTestRecipients=LISTA
+pnpm aws:bootstrap -- \
+  --account-id ID_CUENTA \
+  --billing-email EMAIL_FACTURACION
 ```
 
-Guardar siempre los mismos valores de contexto en el pipeline de despliegue. Un cambio accidental de dominio de envío crea una identidad SES diferente.
+El script comprueba la cuenta con STS, instala exactamente el lockfile, construye el proyecto, ejecuta `cdk bootstrap` y despliega `FoundationStack`. También crea el proveedor OIDC y `SanLorenzoGithubDeployRole`; nunca genera access keys.
 
-## DNS que debe proporcionar la Municipalidad
+## Configuración única de GitHub
 
-El stack muestra en sus outputs tres pares `DkimNName` / `DkimNValue`. Publicar cada par como CNAME. Para el dominio MAIL FROM `bounce.DOMINIO` publicar:
+1. Crear el environment `production` en el repositorio.
+2. Añadir al menos un required reviewer y desactivar que el iniciador se autoapruebe, si la configuración del repositorio ofrece esa opción.
+3. Crear las seis variables de la tabla anterior como repository/environment variables; no son secrets.
+4. No guardar `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` ni credenciales AWS en GitHub.
+
+El rol solo confía en el subject OIDC exacto `repo:TomasCavataio/notifications-system:environment:production`. El workflow solo se inicia manualmente desde `main`, exige escribir `DESPLEGAR_PRODUCCION`, espera la aprobación del environment y verifica de nuevo cuenta y región.
+
+## Dos despliegues operativos
+
+Desde **Actions → Desplegar producción → Run workflow**:
+
+1. Elegir `email-identity` para actualizar Foundation y crear SES. El resumen del job muestra los tres CNAME DKIM, MX, SPF y nombre DMARC. La aplicación cara permanece apagada.
+2. Entregar esos registros, no credenciales DNS, al administrador municipal.
+3. Cuando SES/DNS y el acceso productivo estén listos, elegir `all` para desplegar la aplicación completa.
+
+El frontend recibe API, Cognito y callback mediante `runtime-config.js` generado por CDK. No hay que copiar outputs a `.env.production` ni hacer un segundo despliegue de CloudFront.
+
+## DNS municipal
+
+El resumen automatizado entrega valores concretos equivalentes a:
 
 | Tipo | Nombre | Valor |
 |---|---|---|
+| CNAME × 3 | tokens DKIM proporcionados por SES | destinos DKIM proporcionados por SES |
 | MX | `bounce.DOMINIO` | prioridad 10, `feedback-smtp.sa-east-1.amazonses.com` |
 | TXT | `bounce.DOMINIO` | `v=spf1 include:amazonses.com ~all` |
-| TXT | `_dmarc.DOMINIO` | política DMARC acordada; comenzar con monitorización y dirección `rua` autorizada |
+| TXT | `_dmarc.DOMINIO` | política acordada y `rua` autorizada |
 
-Antes de enviar, comprobar también que no exista otro TXT SPF incompatible en el mismo hostname. DKIM debe aparecer como `SUCCESS`, MAIL FROM como verificado y DMARC debe estar publicado. La aplicación repite esas comprobaciones en el preflight.
+No necesitamos acceso al panel DNS ni una contraseña. El administrador publica los registros y confirma hostname, tipo, valor y TTL. Antes de enviar se verifica que no exista otro SPF incompatible en el mismo hostname.
 
 ## Producción y cuota SES
 
-El sandbox y las cuotas son regionales. En `sa-east-1`, solicitar a AWS:
+El sandbox y las cuotas son regionales. En `sa-east-1`, solicitar acceso productivo, 100.000 destinatarios por 24 horas y 20 mensajes por segundo. Describir: notificaciones administrativas contratadas, lista municipal, canario, desuscripción por campaña y pausas reputacionales.
 
-- acceso de producción;
-- 100.000 destinatarios por 24 horas;
-- 20 mensajes por segundo;
-- descripción clara: notificaciones administrativas contratadas, lista municipal, canario, desuscripción por campaña y umbrales automáticos.
+La concesión puede ser menor. El dispatcher consulta la cuota real, reserva margen y usa el 80 % de la tasa autorizada.
 
-La concesión puede ser menor. El dispatcher consulta la cuota real cada minuto, reserva margen y usa como máximo el 80 % de la tasa autorizada. Si se agota la capacidad de 24 horas, deja las filas en `PENDING` y continúa automáticamente cuando vuelve a haber cuota.
+## Outputs y smoke tests
+
+Cada despliegue guarda `outputs/cdk-outputs.json` durante siete días como artefacto privado y añade al resumen:
+
+- URLs web/API y Cognito cuando existe la aplicación;
+- identidad SES y registros DNS;
+- nombres técnicos necesarios para operación.
+
+Después comprueba por AWS CLI cuenta, región, termination protection, S3, DynamoDB, SQS/DLQ, SES y Configuration Set. En despliegue completo también espera la propagación y valida `/health` y CloudFront. No envía emails.
 
 ## Usuario inicial
 
-Con el `UserPoolId` del stack:
+Tras el despliegue completo, usar el `UserPoolId` del output:
 
 ```bash
-aws cognito-idp admin-create-user --region sa-east-1 --user-pool-id USER_POOL_ID --username OPERADOR_EMAIL --user-attributes Name=email,Value=OPERADOR_EMAIL Name=email_verified,Value=true
+aws cognito-idp admin-create-user \
+  --region sa-east-1 \
+  --user-pool-id USER_POOL_ID \
+  --username OPERADOR_EMAIL \
+  --user-attributes Name=email,Value=OPERADOR_EMAIL Name=email_verified,Value=true
 ```
 
-El operador debe cambiar la contraseña temporal y registrar TOTP en el primer acceso. No se permite auto-registro.
+El operador cambia la contraseña temporal y registra TOTP. No se permite auto-registro.
 
-## Verificación previa a producción
+## Rollback
 
-1. Confirmar región `sa-east-1` en outputs y consola.
-2. Confirmar identidad, Easy DKIM, SPF de MAIL FROM y DMARC.
-3. Confirmar salida del sandbox y cuota real.
-4. Configurar `allowedTestRecipients` solo con direcciones controladas y simulador SES.
-5. Crear usuario Cognito y verificar MFA.
-6. Confirmar alarmas de cada DLQ, CloudTrail y destinatario del presupuesto.
-7. Ejecutar simulador SES y una prueba interna real.
-8. Registrar la aceptación municipal de residencia y confidencialidad.
+CloudFormation conserva el último estado estable si falla un stack. No ejecutar `cdk destroy` en producción. Para revertir código, revertir el commit en Git, validar CI y ejecutar nuevamente el workflow; para datos o cambios con reemplazos, detenerse y revisar el `cdk diff` antes de continuar.

@@ -1,0 +1,138 @@
+name: Desplegar producción
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Escriba DESPLEGAR_PRODUCCION para confirmar
+        required: true
+        type: string
+      scope:
+        description: Alcance del despliegue
+        required: true
+        default: email-identity
+        type: choice
+        options:
+          - email-identity
+          - all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: san-lorenzo-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: sa-east-1
+  AWS_DEFAULT_REGION: sa-east-1
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+  SENDER_DOMAIN: ${{ vars.SENDER_DOMAIN }}
+  HOSTED_UI_PREFIX: ${{ vars.HOSTED_UI_PREFIX }}
+  BILLING_EMAIL: ${{ vars.BILLING_EMAIL }}
+  MONTHLY_BUDGET_USD: ${{ vars.MONTHLY_BUDGET_USD }}
+  ALLOWED_TEST_RECIPIENTS: ${{ vars.ALLOWED_TEST_RECIPIENTS }}
+  GITHUB_REPOSITORY: TomasCavataio/notifications-system
+  DEPLOY_SCOPE: ${{ inputs.scope }}
+
+jobs:
+  validate:
+    name: Validación previa sin tocar AWS
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Bloquear ramas y confirmaciones incorrectas
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          DEPLOY_REF: ${{ github.ref }}
+        run: |
+          test "$DEPLOY_REF" = "refs/heads/main"
+          test "$CONFIRMATION" = "DESPLEGAR_PRODUCCION"
+
+      - name: Descargar repositorio
+        uses: actions/checkout@v6
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Activar pnpm fijado por el proyecto
+        run: corepack enable
+
+      - name: Instalar dependencias reproducibles
+        run: pnpm install --frozen-lockfile
+
+      - name: Comprobar, construir y probar
+        run: |
+          pnpm typecheck
+          pnpm build
+          pnpm test
+
+      - name: Validar configuración y sintetizar producción
+        run: >-
+          pnpm --filter @sl-notify/infra cdk synth
+          -c stage=prod
+          -c expectedAccountId="$AWS_ACCOUNT_ID"
+          -c senderDomain="$SENDER_DOMAIN"
+          -c hostedUiPrefix="$HOSTED_UI_PREFIX"
+          -c billingEmail="$BILLING_EMAIL"
+          -c monthlyBudgetUsd="$MONTHLY_BUDGET_USD"
+          -c allowedTestRecipients="$ALLOWED_TEST_RECIPIENTS"
+          -c githubRepository="$GITHUB_REPOSITORY"
+
+  deploy:
+    name: Aprobación, despliegue y smoke tests
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: production
+      url: ${{ steps.outputs.outputs.web_url }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v6
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Activar pnpm fijado por el proyecto
+        run: corepack enable
+
+      - name: Instalar dependencias reproducibles
+        run: pnpm install --frozen-lockfile
+
+      - name: Obtener credenciales temporales mediante OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/SanLorenzoGithubDeployRole
+          role-session-name: github-san-lorenzo-production
+          aws-region: sa-east-1
+
+      - name: Verificar identidad AWS
+        run: |
+          test "$(aws sts get-caller-identity --query Account --output text)" = "$AWS_ACCOUNT_ID"
+          test "$AWS_REGION" = "sa-east-1"
+
+      - name: Mostrar diff y desplegar los tres stacks
+        run: scripts/aws/deploy-production.sh
+
+      - name: Resumir outputs y registros DNS
+        id: outputs
+        run: node scripts/aws/summarize-outputs.mjs outputs/cdk-outputs.json
+
+      - name: Ejecutar smoke tests
+        run: node scripts/aws/smoke-tests.mjs outputs/cdk-outputs.json
+
+      - name: Conservar outputs técnicos durante 7 días
+        uses: actions/upload-artifact@v6
+        with:
+          name: san-lorenzo-deployment-outputs
+          path: outputs/cdk-outputs.json
+          retention-days: 7
+          if-no-files-found: error

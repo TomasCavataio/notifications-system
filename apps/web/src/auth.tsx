@@ -1,5 +1,6 @@
 import { createContext, useContext, type PropsWithChildren } from "react";
 import { AuthProvider, useAuth } from "react-oidc-context";
+import { getRuntimeConfig } from "./runtime-config";
 
 interface Session {
   accessToken?: string;
@@ -41,18 +42,21 @@ function CognitoGate({ children }: PropsWithChildren) {
 }
 
 export function SessionProvider({ children }: PropsWithChildren) {
-  if (import.meta.env.VITE_AUTH_MODE === "mock") {
+  const runtimeConfig = getRuntimeConfig();
+  const authMode = runtimeConfig.authMode ?? import.meta.env.VITE_AUTH_MODE;
+  if (authMode === "mock") {
     return <SessionContext.Provider value={{ email: "desarrollo@localhost", signOut: () => undefined }}>{children}</SessionContext.Provider>;
   }
-  const authority = import.meta.env.VITE_COGNITO_AUTHORITY;
-  const clientId = import.meta.env.VITE_COGNITO_CLIENT_ID;
+  const authority = runtimeConfig.cognitoAuthority ?? import.meta.env.VITE_COGNITO_AUTHORITY;
+  const clientId = runtimeConfig.cognitoClientId ?? import.meta.env.VITE_COGNITO_CLIENT_ID;
+  const redirectUri = runtimeConfig.redirectUri ?? import.meta.env.VITE_REDIRECT_URI ?? window.location.origin;
   if (!authority || !clientId) return <div className="auth-screen error">Falta configurar Cognito.</div>;
   return (
     <AuthProvider
       authority={authority}
       client_id={clientId}
-      redirect_uri={import.meta.env.VITE_REDIRECT_URI ?? window.location.origin}
-      post_logout_redirect_uri={import.meta.env.VITE_REDIRECT_URI ?? window.location.origin}
+      redirect_uri={redirectUri}
+      post_logout_redirect_uri={redirectUri}
       response_type="code"
       scope="openid email profile"
       onSigninCallback={() => window.history.replaceState({}, document.title, window.location.pathname)}

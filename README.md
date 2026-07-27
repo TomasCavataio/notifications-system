@@ -10,6 +10,7 @@ El MVP está preparado para una única cuenta AWS en `sa-east-1`. No incluye adj
 - `apps/api`: API y workers Lambda para importación, envío, eventos, desuscripción e informes.
 - `packages/domain`: contratos, validadores, motor de plantillas, estados y cálculos.
 - `infra`: infraestructura AWS CDK completa.
+- `.github/workflows`: CI y despliegue productivo con OIDC y aprobación.
 - `docs`: arquitectura, despliegue, operación, seguridad y criterios de aceptación.
 
 ## Desarrollo
@@ -51,6 +52,7 @@ El archivo recibido sirve para verificar la estructura, pero no debe enviarse: l
 
 - [Arquitectura y modelo](docs/architecture.md)
 - [Despliegue AWS y DNS/SES](docs/deployment.md)
+- [Alta segura de la cuenta AWS](docs/aws-account-onboarding.md)
 - [Runbook de campaña](docs/runbook.md)
 - [Seguridad y privacidad](docs/security.md)
 - [Pruebas y aceptación](docs/testing.md)

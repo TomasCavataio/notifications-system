@@ -1,6 +1,7 @@
 import { createContext, useContext, type PropsWithChildren } from "react";
 import { useSession } from "./auth";
 import { demoRequest } from "./demo-api";
+import { getRuntimeConfig } from "./runtime-config";
 
 interface ApiClient {
   request<T>(path: string, init?: RequestInit): Promise<T>;
@@ -16,7 +17,7 @@ export class ApiError extends Error {
 
 export function ApiProvider({ children }: PropsWithChildren) {
   const session = useSession();
-  const baseUrl = String(import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+  const baseUrl = String(getRuntimeConfig().apiUrl ?? import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
   const client: ApiClient = {
     async request<T>(path: string, init: RequestInit = {}): Promise<T> {
       if (import.meta.env.VITE_DEMO_MODE === "true") return demoRequest<T>(path, init);
